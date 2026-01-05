@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Metrics Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+    <script src="https://unpkg.com/feather-icons"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3B82F6',
+                        secondary: '#10B981'
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-gray-50">
+    <custom-navbar></custom-navbar>
+    
+    <main class="container mx-auto px-4 py-8">
+        <div class="flex justify-between items-center mb-8">
+            <h1 class="text-3xl font-bold text-gray-800">Performance Metrics Dashboard</h1>
+            <div class="flex space-x-4">
+                <div class="relative">
+                    <select class="appearance-none bg-white border border-gray-300 rounded-md px-4 py-2 pr-8 focus:outline-none focus:ring-2 focus:ring-primary-500">
+                        <option>Last 12 Months</option>
+                        <option>Last 6 Months</option>
+                        <option>Last 3 Months</option>
+                    </select>
+                    <i data-feather="chevron-down" class="absolute right-3 top-2.5 text-gray-500"></i>
+                </div>
+                <button class="bg-primary-500 hover:bg-primary-600 text-white px-4 py-2 rounded-md flex items-center">
+                    <i data-feather="download" class="mr-2"></i> Export
+                </button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+            <!-- Summary Cards -->
+            <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-gray-500">R+M Cleaning Issues</p>
+                        <p class="text-2xl font-bold mt-1">2.5 <span class="text-sm font-normal text-green-500">↓ 1.0</span></p>
+                    </div>
+                    <div class="bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm font-medium">On Target</div>
+                </div>
+                <div class="mt-4 h-2 bg-gray-200 rounded-full">
+                    <div class="h-2 bg-green-500 rounded-full" style="width: 71%"></div>
+                </div>
+                <p class="text-sm text-gray-500 mt-2">Target: <3.5</p>
+            </div>
+
+            <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-gray-500">Property Hour Ratio</p>
+                        <p class="text-2xl font-bold mt-1">69% <span class="text-sm font-normal text-red-500">↓ 11%</span></p>
+                    </div>
+                    <div class="bg-red-100 text-red-800 px-3 py-1 rounded-full text-sm font-medium">Below Target</div>
+                </div>
+                <div class="mt-4 h-2 bg-gray-200 rounded-full">
+                    <div class="h-2 bg-primary-500 rounded-full" style="width: 69%"></div>
+                </div>
+                <p class="text-sm text-gray-500 mt-2">Target: >80%</p>
+            </div>
+
+            <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-gray-500">Overall Cleaning Score</p>
+                        <p class="text-2xl font-bold mt-1">98% <span class="text-sm font-normal text-green-500">↑ 1%</span></p>
+                    </div>
+                    <div class="bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm font-medium">On Target</div>
+                </div>
+                <div class="mt-4 h-2 bg-gray-200 rounded-full">
+                    <div class="h-2 bg-secondary-500 rounded-full" style="width: 98%"></div>
+                </div>
+                <p class="text-sm text-gray-500 mt-2">Target: >97%</p>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-lg shadow p-6 mb-8">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-semibold text-gray-800">Monthly Performance Trends</h2>
+                <div class="flex space-x-2">
+                    <button class="px-3 py-1 text-sm bg-primary-100 text-primary-700 rounded-md">R+M</button>
+                    <button class="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded-md">Cleaning</button>
+                    <button class="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded-md">Linen</button>
+                </div>
+            </div>
+            <div class="h-80">
+                <canvas id="trendChart"></canvas>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-lg shadow p-6">
+                <h2 class="text-xl font-semibold text-gray-800 mb-4">Key Metrics Overview</h2>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Metric</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Target</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Current</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                            <tr>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">Lynx Issues</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Low</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">1.0</td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">Good</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">Recovery Ratio</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">>85%</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">83%</td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-yellow-100 text-yellow-800">Warning</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">Laundry Mins/Turn</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500"><40 mins</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">33</td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">Good</span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow p-6">
+                <h2 class="text-xl font-semibold text-gray-800 mb-4">Linen Cost Analysis</h2>
+                <div class="h-64">
+                    <canvas id="linenChart"></canvas>
+                </div>
+                <div class="mt-4 grid grid-cols-3 gap-4">
+                    <div class="text-center">
+                        <p class="text-sm text-gray-500">Consumed</p>
+                        <p class="text-lg font-semibold">$5.76</p>
+                    </div>
+                    <div class="text-center">
+                        <p class="text-sm text-gray-500">Soiled</p>
+                        <p class="text-lg font-semibold">$1.95</p>
+                    </div>
+                    <div class="text-center">
+                        <p class="text-sm text-gray-500">Total</p>
+                        <p class="text-lg font-semibold">$7.71</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <custom-footer></custom-footer>
+
+    <script src="components/navbar.js"></script>
+    <script src="components/footer.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="script.js"></script>
+    <script>
+        feather.replace();
+    </script>
+</body>
+</html>
