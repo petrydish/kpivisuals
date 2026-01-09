@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HPS Ops KPI Dashboard</title>
+
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Feather icons -->
+  <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+
+  <!-- (Optional) Chart.js if you want charts later -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body class="bg-gray-50">
+  <main class="container mx-auto px-4 py-8">
+
+    <!-- Header -->
+    <div class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between mb-6">
+      <div>
+        <h1 class="text-3xl font-extrabold text-gray-900">KPI Dashboard</h1>
+        <div id="last-refresh" class="text-xs text-gray-500 mt-1">Last refreshed: —</div>
+        <div id="current-month" class="text-xs text-gray-500 mt-1">Month: —</div>
+      </div>
+
+      <div class="flex gap-3">
+        <button id="refresh-btn"
+          class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition shadow-sm">
+          <i data-feather="refresh-cw" class="w-4 h-4 mr-2"></i>
+          Refresh
+        </button>
+
+        <input id="search"
+          class="px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm w-64"
+          placeholder="Search metric…"
+        />
+      </div>
+    </div>
+
+    <!-- Status / Errors -->
+    <div id="status" class="mb-4 text-sm text-gray-600"></div>
+
+    <!-- KPI Cards -->
+    <div id="kpi-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-8"></div>
+
+    <!-- Table -->
+    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold text-gray-900">KPI Details</h2>
+        <div class="text-xs text-gray-500">Source: Published Google Sheet (CSV)</div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Metric</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Month</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Value</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Target</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Notes</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Status</th>
+            </tr>
+          </thead>
+          <tbody id="kpi-tbody" class="bg-white divide-y divide-gray-100"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    // =========================
+    // 1) CONFIG (YOUR LIVE FEED)
+    // =========================
+    const DASHBOARD_LATEST_CSV =
+      "https://docs.google.com/spreadsheets/d/e/2PACX-1vTcp6y6pD9i3XWFsQiEz47zPF9uvmb0MR4ETbHtPUH40nhFxcoZmPBj4LgRvKeT6xVNJzjj-29pKcMM/pub?gid=811536011&single=true&output=csv";
+
+    // =========================
+    // 2) CSV PARSER (robust)
+    // =========================
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let cur = "";
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (ch === '"' && inQuotes && next === '"') {
+          cur += '"';
+          i++;
+          continue;
+        }
+        if (ch === '"') {
+          inQuotes = !inQuotes;
+          continue;
+        }
+        if (ch === "," && !inQuotes) {
+          row.push(cur);
+          cur = "";
+          continue;
+        }
+        if ((ch === "\n" || ch === "\r") && !inQuotes) {
+          if (cur.length || row.length) {
+            row.push(cur);
+            rows.push(row.map(c => (c ?? "").toString().trim()));
+          }
+          row = [];
+          cur = "";
+          if (ch === "\r" && next === "\n") i++;
+          continue;
+        }
+        cur += ch;
+      }
+
+      if (cur.length || row.length) {
+        row.push(cur);
+        rows.push(row.map(c => (c ?? "").toString().trim()));
+      }
+      return rows;
+    }
+
+    // =========================
+    // 3) Helpers
+    // =========================
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+      }[m]));
+    }
+
+    function toNumber(s) {
+      if (s == null) return null;
+      const str = String(s).trim();
+      if (!str) return null;
+      const cleaned = str.endsWith("%") ? str.slice(0, -1) : str;
+      const n = parseFloat(cleaned);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    // Parse targets like: ">=90", "<= 3.5", ">80%", etc.
+    function evalStatus(valueRaw, targetRaw) {
+      const target = String(targetRaw || "").trim();
+      const valueStr = String(valueRaw ?? "").trim();
+
+      // If no target, we just "Track"
+      if (!target) {
+        return { label: "Track", badge: "bg-gray-100 text-gray-800", sort: 1 };
+      }
+
+      const v = toNumber(valueStr);
+      if (v === null) {
+        return { label: "Track", badge: "bg-gray-100 text-gray-800", sort: 1 };
+      }
+
+      const m = target.match(/^([<>]=?|=)\s*([\d.]+)\s*(%?)$/);
+      if (!m) {
+        return { label: "Track", badge: "bg-gray-100 text-gray-800", sort: 1 };
+      }
+
+      const op = m[1];
+      const t = parseFloat(m[2]);
+      const isPct = m[3] === "%" || target.includes("%");
+
+      const vNum = isPct ? toNumber(valueStr) : v;
+      if (vNum === null) {
+        return { label: "Track", badge: "bg-gray-100 text-gray-800", sort: 1 };
+      }
+
+      let ok = false;
+      if (op === ">") ok = vNum > t;
+      if (op === ">=") ok = vNum >= t;
+      if (op === "<") ok = vNum < t;
+      if (op === "<=") ok = vNum <= t;
+      if (op === "=") ok = vNum === t;
+
+      return ok
+        ? { label: "On Target", badge: "bg-green-100 text-green-800", sort: 0 }
+        : { label: "Off Target", badge: "bg-red-100 text-red-800", sort: 2 };
+    }
+
+    function kpiCardHTML(rec) {
+      const st = evalStatus(rec.value, rec.target);
+      return `
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+          <div class="flex items-start justify-between gap-3">
+            <div class="text-sm font-semibold text-gray-900">${escapeHtml(rec.metric)}</div>
+            <span class="text-xs font-semibold px-2 py-1 rounded-full ${st.badge}">
+              ${st.label}
+            </span>
+          </div>
+
+          <div class="mt-3 text-3xl font-extrabold text-gray-900">${escapeHtml(String(rec.value ?? ""))}</div>
+
+          <div class="mt-2 text-xs text-gray-600">
+            <span class="font-semibold">Target:</span> ${escapeHtml(rec.target || "—")}
+          </div>
+
+          ${rec.notes ? `<div class="mt-2 text-xs text-gray-500 line-clamp-3">${escapeHtml(rec.notes)}</div>` : ""}
+        </div>
+      `;
+    }
+
+    function tableRowHTML(rec) {
+      const st = evalStatus(rec.value, rec.target);
+      return `
+        <tr>
+          <td class="px-4 py-3 text-sm text-gray-900 whitespace-nowrap">${escapeHtml(rec.metric)}</td>
+          <td class="px-4 py-3 text-sm text-gray-700 whitespace-nowrap">${escapeHtml(rec.month)}</td>
+          <td class="px-4 py-3 text-sm font-semibold text-gray-900 whitespace-nowrap">${escapeHtml(String(rec.value ?? ""))}</td>
+          <td class="px-4 py-3 text-sm text-gray-700 whitespace-nowrap">${escapeHtml(rec.target || "—")}</td>
+          <td class="px-4 py-3 text-sm text-gray-600 min-w-[280px]">${rec.notes ? escapeHtml(rec.notes) : ""}</td>
+          <td class="px-4 py-3 text-sm whitespace-nowrap">
+            <span class="text-xs font-semibold px-2 py-1 rounded-full ${st.badge}">${st.label}</span>
+          </td>
+        </tr>
+      `;
+    }
+
+    // =========================
+    // 4) Load + Render
+    // =========================
+    let ALL_RECORDS = [];
+
+    async function fetchKPIs() {
+      const res = await fetch(DASHBOARD_LATEST_CSV, { cache: "no-store" });
+      if (!res.ok) throw new Error(`Fetch failed: ${res.status} ${res.statusText}`);
+      const csv = await res.text();
+      const rows = parseCSV(csv);
+
+      // Expect header: Metric, Month, Value, Target, Notes
+      const [header, ...data] = rows;
+      if (!header || header.length < 3) throw new Error("CSV header not detected.");
+
+      const records = data
+        .filter(r => r && r.length && r[0] && r[0].toLowerCase() !== "metric")
+        .map(r => ({
+          metric: r[0] || "",
+          month: r[1] || "",
+          value: r[2] ?? "",
+          target: r[3] ?? "",
+          notes: r[4] ?? ""
+        }));
+
+      return records;
+    }
+
+    function render(records) {
+      const grid = document.getElementById("kpi-grid");
+      const tbody = document.getElementById("kpi-tbody");
+      const status = document.getElementById("status");
+
+      if (!records.length) {
+        grid.innerHTML = "";
+        tbody.innerHTML = "";
+        status.textContent = "No KPI records found.";
+        return;
+      }
+
+      // Month display (use first row)
+      document.getElementById("current-month").textContent = `Month: ${records[0].month || "—"}`;
+
+      // Sort: On Target first, then Track, then Off Target
+      const sorted = [...records].sort((a, b) => {
+        const sa = evalStatus(a.value, a.target).sort;
+        const sb = evalStatus(b.value, b.target).sort;
+        if (sa !== sb) return sa - sb;
+        return a.metric.localeCompare(b.metric);
+      });
+
+      // Cards: show first 12 in grid (keeps it clean on TV)
+      const topCards = sorted.slice(0, 12);
+      grid.innerHTML = topCards.map(kpiCardHTML).join("");
+
+      // Full table
+      tbody.innerHTML = sorted.map(tableRowHTML).join("");
+
+      status.textContent = `Loaded ${records.length} KPIs. Showing top 12 as cards.`;
+    }
+
+    function applySearch() {
+      const q = document.getElementById("search").value.trim().toLowerCase();
+      if (!q) return render(ALL_RECORDS);
+
+      const filtered = ALL_RECORDS.filter(r =>
+        (r.metric || "").toLowerCase().includes(q) ||
+        (r.notes || "").toLowerCase().includes(q) ||
+        (r.target || "").toLowerCase().includes(q)
+      );
+      render(filtered);
+    }
+
+    async function refresh() {
+      const status = document.getElementById("status");
+      status.textContent = "Loading KPIs…";
+
+      try {
+        ALL_RECORDS = await fetchKPIs();
+        render(ALL_RECORDS);
+        document.getElementById("last-refresh").textContent =
+          `Last refreshed: ${new Date().toLocaleString()}`;
+      } catch (err) {
+        status.innerHTML = `<span class="text-red-600 font-semibold">Error:</span> ${escapeHtml(err.message)}`;
+      }
+
+      feather.replace();
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("refresh-btn").addEventListener("click", refresh);
+      document.getElementById("search").addEventListener("input", applySearch);
+      refresh();
+    });
+  </script>
+</body>
+</html>
